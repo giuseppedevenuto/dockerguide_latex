@@ -1,0 +1,398 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage{fvextra}
+\usepackage{setspace}
+\usepackage{tocloft}
+
+% ---------- Aesthetic and Layout ----------
+\setstretch{1.15}
+\setlength{\parskip}{0.7em}
+\setlength{\parindent}{0pt}
+\definecolor{codegray}{gray}{0.95}
+
+% ---------- Title Formatting ----------
+\titleformat{\section}{\large\bfseries\color{blue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{teal}}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\bfseries\color{gray!80!black}}{\thesubsubsection}{1em}{}
+
+% ---------- Code Environment ----------
+\DefineVerbatimEnvironment{verbatim}{Verbatim}
+{frame=single, rulecolor=\color{gray!40}, fontsize=\small, baselinestretch=1.1, bgcolor=gray!5,  breaklines=true, breakanywhere=true}
+
+% ---------- Hyperref Setup ----------
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=teal,
+    citecolor=magenta
+}
+
+% ---------- Document ----------
+\title{\textbf{Docker Guide for Data Science in Python}\\[0.3em]
+\large (When Private Libraries and GPU Support Are Involved)\\[0.2em]
+\small \textit{Windows Version}}
+\author{Giuseppe De Venuto\\[0.5em]
+\small \href{https://github.com/giuseppedevenuto/dockerguide_code.git}{\texttt{Docker Code (GitHub)}} \\
+\small \href{https://hub.docker.com/r/giuseppedevenuto/dockerguide}{\texttt{Docker Image (Docker Hub)}}
+}
+\date{}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{What Are Docker, Docker Hub, and Docker Containers}
+
+If you’ve ever heard the phrase \textit{“it works on my machine”} when running a Python script, Docker is the solution to that problem.
+
+A Docker container provides an isolated, reproducible environment for your code — ensuring that your application runs the same way everywhere, regardless of the underlying operating system or installed dependencies.
+
+The process starts with a \textbf{Dockerfile}, which defines all the instructions to build your environment:
+filesystem (usually Linux-based), the required Python libraries, system packages, and any configuration needed for your project.
+
+From this Dockerfile, you build a \textbf{Docker Image}, which acts as a blueprint of your environment.
+Once built, the image can be:
+
+\begin{itemize}
+    \item Stored locally, or
+    \item Shared through a remote repository such as \textbf{Docker Hub}, allowing others (or other machines) to pull and run it easily.
+\end{itemize}
+
+Images can also be stored in \textbf{private registries} for proprietary projects or internal use, which is common in enterprise environments or when using private Python libraries.
+
+When the image is executed, Docker creates a \textbf{container} — a running instance of that image.
+You can think of it like an object created from a class:
+
+\begin{center}
+\texttt{Image → defines what to do (the recipe)} \\
+\texttt{Container → is the running environment (with all dependencies and data loaded)}
+\end{center}
+
+Docker eliminates common issues caused by:
+
+\begin{itemize}
+    \item Different operating systems
+    \item Inconsistent library versions
+    \item Environment misconfigurations
+\end{itemize}
+
+By creating isolated, portable environments, Docker ensures consistency across development, testing, and production.
+
+\section{How Docker Works}
+
+On Linux hosts, Docker runs directly on the \textbf{Linux kernel}, using its features (such as \textbf{namespaces} and \textbf{cgroups}) to create lightweight, isolated environments.
+Unlike traditional virtual machines, containers share the same kernel with the host operating system, which makes them significantly more efficient and faster to start.
+
+Even though most Docker images are based on Linux, Docker can also run on Windows and macOS.
+In these systems, Docker uses a lightweight virtual machine (such as WSL~2 on Windows or HyperKit on macOS) to provide a consistent Linux runtime environment underneath.
+
+This architecture ensures that containers behave identically across all platforms.
+
+\section{Setting Up Docker and Docker Desktop}
+
+\subsection*{Installation Steps}
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Download Docker Desktop} \\
+    Go to \href{https://www.docker.com}{docker.com} and download Docker Desktop for your operating system.
+
+    \item \textbf{Verify WSL 2 Backend (Windows only)} \\
+    Check system requirements in the official documentation: \href{https://docs.docker.com/desktop/setup/install/windows-install/}{Install Docker Desktop on Windows}.
+
+    Ensure that the Windows Subsystem for Linux (WSL) is installed by running:
+    \begin{verbatim}
+wsl --list --online
+    \end{verbatim}
+
+    If WSL is not installed, run:
+    \begin{verbatim}
+wsl --install
+    \end{verbatim}
+
+    \item \textbf{Install Docker Desktop (Windows only)} \\
+    Follow the installation wizard. During setup, Docker will automatically enable or update WSL 2 if required.
+
+    \item \textbf{Verify Installation (Windows only)} \\
+    Once installed, open a terminal (PowerShell or CMD) and run:
+    \begin{verbatim}
+docker --version
+    \end{verbatim}
+
+    If everything is configured correctly, Docker should display the installed version.
+\end{enumerate}
+
+\section{Preparing the Python Environment}
+
+\subsection*{Python Code Creation}
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Create an application folder} \\
+    Organize your project files in a dedicated folder. This folder will later be used to build the Docker image.
+
+    \item \textbf{Create a new virtual environment} \\
+    Using \textbf{conda}, create a Python environment with the desired version. Example:
+    \begin{verbatim}
+conda create -n dockerguide_env python=3.11
+    \end{verbatim}
+    General form:
+    \begin{verbatim}
+conda create -n <env_name> python=<python_version>
+    \end{verbatim}
+
+    \item \textbf{Activate the environment} \\
+    Activate the newly created environment:
+    \begin{verbatim}
+conda activate dockerguide_env
+    \end{verbatim}
+    General form:
+    \begin{verbatim}
+conda activate <env_name>
+    \end{verbatim}
+
+    \item \textbf{Install required libraries} \\
+    Install all necessary libraries for your project using \textbf{conda}, \textbf{conda-forge}, or \textbf{pip}. Example:
+    \begin{verbatim}
+conda install -c conda-forge cupy=13.5
+pip install pybids==0.19
+pip install ./cross_analytics-master
+    \end{verbatim}
+
+    \item \textbf{Write your Python scripts} \\
+    Develop your Python scripts (\texttt{.py}) using the installed libraries.  
+    Optionally, use the \texttt{sys} module to pass input/output paths from the command line:
+    \begin{verbatim}
+import sys
+input_folder = sys.argv[1]
+output_folder = sys.argv[2]
+    \end{verbatim}
+\end{enumerate}
+
+\subsection*{Python Code Testing}
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Test your scripts from the command line} \\
+    Run your Python script and pass the input data folder (and output folder if necessary) as arguments. Example:
+    \begin{verbatim}
+python main.py ../dockerguide_data
+    \end{verbatim}
+    General form:
+    \begin{verbatim}
+python <script_name.py> <host-input-data-folder> [<host-output-data-folder>]
+    \end{verbatim}
+    This ensures that the script works correctly before building the Docker container.
+\end{enumerate}
+
+\section{Building the Docker Image}
+
+\subsection*{Saving the Python Environment}
+
+Before building the Docker image, save the current environment requirements to a YAML file using conda:
+\begin{verbatim}
+conda env export > environment.yml
+\end{verbatim}
+
+Then, edit the \texttt{environment.yml} file to leave only the libraries that were manually installed, with the correct versions, and the private library if applicable.
+This ensures that the Docker image contains only the necessary dependencies.
+
+\subsection*{Example environment.yml}
+
+\begin{verbatim}
+name: dockerguide_env
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - cupy=13.5
+  - python=3.11
+  - pip:
+      - pybids==0.19
+      - ./cross_analytics-master
+\end{verbatim}
+
+\subsection*{Creating the Dockerfile}
+
+The \texttt{Dockerfile} defines the sequence of instructions to create the Docker image, which will then be used to run containers.  
+The typical steps include:
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Define the base image} \\
+    Use an image with conda pre-installed (e.g., \texttt{continuumio/miniconda3}) as the starting point.
+
+    \item \textbf{Create a working directory and copy project files} \\
+    Define the working directory inside the container and copy all contents of the project folder (where the Dockerfile is located) into it.
+
+    \item \textbf{Install the virtual environment} \\
+    Create the conda environment inside the container using the YAML file and activate it.
+
+    \item \textbf{Install private libraries} \\
+    If you have libraries not available publicly, install them via pip from local sources (e.g., setup.py).
+
+    \item \textbf{Define the default command} \\
+    Use \texttt{ENTRYPOINT} to specify the command to run your application. Unlike \texttt{CMD}, \texttt{ENTRYPOINT} can handle arbitrary arguments passed at runtime.
+\end{enumerate}
+
+\subsection*{Example Dockerfile}
+
+\begin{verbatim}
+FROM continuumio/miniconda3
+
+# Avoid interactive messages
+ENV DEBIAN_FRONTEND=noninteractive
+ENV CONDA_ENV_NAME=dockerguide_env
+
+# Create working directory in the container and copy the current folder content there
+WORKDIR /app
+COPY . .
+
+# Create conda environment
+RUN conda env create -f environment.yml
+
+# Activate conda environment when the container starts
+SHELL ["conda", "run", "-n", "dockerguide_env", "/bin/bash", "-c"]
+
+# Install the private library via setup.py
+RUN pip install ./cross_analytics-master
+
+# Default command
+ENTRYPOINT ["conda", "run", "-n", "dockerguide_env", "python", "main.py"]
+\end{verbatim}
+
+\subsection*{Creating \texttt{.dockerignore} and \texttt{.gitignore}}
+
+To avoid copying unnecessary files into the Docker image (such as large datasets, temporary files, or Git metadata), create both a \texttt{.dockerignore} and a \texttt{.gitignore} file in the project folder.  
+Typical entries include:
+
+\begin{verbatim}
+__pycache__/
+*.pyc
+*.pyo
+*.swp
+*.git/
+data/
+.env
+README.md
+\end{verbatim}
+
+These files ensure that only the relevant source code and dependencies are included when building the Docker image, helping reduce its size and improving build performance.
+
+\section{Docker Image Creation, Upload, and Running}
+
+\subsection*{Building the Docker Image}
+
+Once your \texttt{Dockerfile} and project folder are ready, you can build the Docker image using the \texttt{docker build} command:
+
+\begin{verbatim}
+docker build -t <dockerhubusername>/dockerguide:latest .
+\end{verbatim}
+
+General form:
+\begin{verbatim}
+docker build -t <dockerhubusername>/<imagename>:<tag> <path>
+\end{verbatim}
+
+\begin{itemize}
+    \item The \texttt{-t} option assigns a tag (name) to the image.
+    The tag typically includes the repository name (for example, \texttt{username/imagename}) and an optional version tag (commonly \texttt{:latest}).
+    \item The final dot (\texttt{.}) specifies the \textbf{build context}, meaning the directory that contains the \texttt{Dockerfile} and any files referenced by it.
+\end{itemize}
+
+If your \texttt{Dockerfile} is located in a different folder, specify that folder as the build context:
+\begin{verbatim}
+docker build -t <dockerhubusername>/<imagename>:<tag> <folderpath>
+\end{verbatim}
+
+Verify that the image has been created:
+\begin{verbatim}
+docker images
+\end{verbatim}
+or
+\begin{verbatim}
+docker image ls
+\end{verbatim}
+
+\subsection*{Uploading the Image to Docker Hub}
+
+To share the image, first ensure the name is compatible with Docker Hub. If necessary, change the image name to be compatible with Docker Hub:
+\begin{verbatim}
+docker tag <oldname> <dockerhubusername>/<imagename>
+\end{verbatim}
+
+Then, log in and push the image:
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Log in to Docker Hub} \\
+    \begin{verbatim}
+docker login -u <dockerhubusername>
+    \end{verbatim}
+    Enter your password when prompted.
+
+    \item \textbf{Push the image to Docker Hub} \\
+    \begin{verbatim}
+docker push <dockerhubusername>/dockerguide
+    \end{verbatim}
+
+    General form:
+    \begin{verbatim}
+docker push <dockerhubusername>/<imagename>
+    \end{verbatim}
+\end{enumerate}
+
+\subsection*{Running a Docker Container}
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Pulling the Image}
+    
+    Download the image from Docker Hub before running (\href{https://hub.docker.com/r/giuseppedevenuto/dockerguide}{Docker Hub}):
+    \begin{verbatim}
+docker pull <dockerhubusername>/dockerguide:latest
+    \end{verbatim}
+    General form:
+    \begin{verbatim}
+docker pull <dockerhubusername>/<imagename>:<tag>
+    \end{verbatim}
+
+    \item \textbf{Running the Container on Your Data}
+
+    Run the container with GPU support and mount your data folder:
+    \begin{verbatim}
+docker run --rm --gpus all -v ../dockerguide_data:/data <dockerhubusername>/dockerguide /data
+    \end{verbatim}
+
+    General form:
+    \begin{verbatim}
+docker run --rm --gpus all -v <host-input-data-folder>:/<container-data-folder> <dockerhubusername>/<imagename> /<container-data-folder>
+    \end{verbatim}
+
+    \begin{itemize}
+        \item \texttt{--rm} automatically removes the container after execution.
+        \item \texttt{-v <host>:/<container-data-folder>} mounts the local data folder into the container folder.
+        \item The final argument (\texttt{/<container-data-folder>}) is passed to the container’s entrypoint script (e.g., \texttt{main.py}) as the input folder.
+        \item \texttt{--gpus all} provides access to all available GPUs (requires GPU-enabled Docker and NVIDIA Container Toolkit).
+        \item On Windows, prefer using **absolute paths** for the mounted folder to avoid path issues.
+    \end{itemize}
+        
+\end{enumerate}
+
+\subsection*{Removing Unused Docker Images}
+
+To free disk space, delete images that are no longer needed:
+\begin{verbatim}
+docker rmi <IMAGE ID>
+\end{verbatim}
+
+\begin{itemize}
+    \item Use \texttt{docker images} to find the \texttt{IMAGE ID}.
+    \item Only remove images that are not currently used by any container.
+\end{itemize}
+
+\end{document}
